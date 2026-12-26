@@ -44,4 +44,7 @@ export interface WorkoutSession {
   endTime?: string;
   sets: ExerciseEntry[];
   completed: boolean;
+  // Optional fields keep sessions saved by older versions readable.
+  customWorkout?: Workout;
+  attendanceOnly?: boolean;
 }

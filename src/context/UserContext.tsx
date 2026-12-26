@@ -1,4 +1,5 @@
-import { createContext, useContext, useState } from 'react';
+import { useState } from 'react';
+import { UserContext } from './user';
 import type { User } from '../types';
 
 const SESSION_KEY = 'gymlog_current_user';
@@ -14,13 +15,6 @@ function loadUser(): User | null {
     return null;
   }
 }
-
-interface UserContextValue {
-  currentUser: User | null;
-  setCurrentUser: (user: User | null) => void;
-}
-
-const UserContext = createContext<UserContextValue | null>(null);
 
 export function UserProvider({ children }: { children: React.ReactNode }) {
   const [currentUser, setCurrentUserState] = useState<User | null>(loadUser);
@@ -40,10 +34,4 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
       {children}
     </UserContext.Provider>
   );
-}
-
-export function useCurrentUser() {
-  const ctx = useContext(UserContext);
-  if (!ctx) throw new Error('useCurrentUser must be used within UserProvider');
-  return ctx;
 }

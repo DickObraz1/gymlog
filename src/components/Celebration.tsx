@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 
 interface Props {
   show: boolean;
@@ -6,20 +6,16 @@ interface Props {
 }
 
 export default function Celebration({ show, onDone }: Props) {
-  const [visible, setVisible] = useState(false);
-
   useEffect(() => {
     if (show) {
-      setVisible(true);
       const t = setTimeout(() => {
-        setVisible(false);
         onDone();
       }, 2500);
       return () => clearTimeout(t);
     }
   }, [show, onDone]);
 
-  if (!visible) return null;
+  if (!show) return null;
 
   return (
     <div className="celebration">

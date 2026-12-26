@@ -8,6 +8,7 @@ import SessionSummaryPage from './pages/SessionSummaryPage';
 import HistoryPage from './pages/HistoryPage';
 import ProfilePage from './pages/ProfilePage';
 import AdminPage from './pages/AdminPage';
+import CustomWorkoutPage from './pages/CustomWorkoutPage';
 import { useCurrentUser } from './hooks/useCurrentUser';
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
@@ -29,6 +30,8 @@ export default function App() {
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/" element={<RequireAuth><HomePage /></RequireAuth>} />
+          <Route path="/workout/new" element={<RequireAuth><CustomWorkoutPage /></RequireAuth>} />
+          <Route path="/workout/custom/:sessionId" element={<RequireAuth><ActiveWorkoutPage /></RequireAuth>} />
           <Route path="/workout/:workoutId" element={<RequireAuth><ActiveWorkoutPage /></RequireAuth>} />
           <Route path="/session/:sessionId" element={<RequireAuth><SessionSummaryPage /></RequireAuth>} />
           <Route path="/history" element={<RequireAuth><HistoryPage /></RequireAuth>} />

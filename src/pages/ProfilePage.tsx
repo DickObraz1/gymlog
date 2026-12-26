@@ -46,7 +46,7 @@ export default function ProfilePage() {
   };
 
   return (
-    <div className="page-content" style={{ paddingTop: 24 }}>
+    <div className="page-content">
       {/* Avatar */}
       <div style={{ textAlign: 'center', marginBottom: 32 }}>
         <div

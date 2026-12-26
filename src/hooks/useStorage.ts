@@ -19,7 +19,9 @@ export function useLocalStorage<T>(key: string, initialValue: T | (() => T)) {
         const next = typeof value === 'function' ? (value as (val: T) => T)(prev) : value;
         try {
           localStorage.setItem(key, JSON.stringify(next));
-        } catch {}
+        } catch {
+          // Keep the existing in-memory fallback if browser storage is unavailable.
+        }
         return next;
       });
     },

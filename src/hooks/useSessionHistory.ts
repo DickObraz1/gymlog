@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import { useLocalStorage } from './useStorage';
 import type { WorkoutSession, ExerciseEntry, SetEntry } from '../types';
+import { createSession } from '../lib/training';
 
 const SESSIONS_KEY = 'gymlog_sessions';
 
@@ -8,16 +9,8 @@ export function useSessionHistory() {
   const [sessions, setSessions] = useLocalStorage<WorkoutSession[]>(SESSIONS_KEY, []);
 
   const startSession = useCallback(
-    (userId: string, workoutId: string): WorkoutSession => {
-      const session: WorkoutSession = {
-        id: crypto.randomUUID(),
-        userId,
-        workoutId,
-        date: new Date().toISOString().split('T')[0],
-        startTime: new Date().toISOString(),
-        sets: [],
-        completed: false,
-      };
+    (userId: string, workoutId: string, options: Parameters<typeof createSession>[2] = {}): WorkoutSession => {
+      const session = createSession(userId, workoutId, options);
       setSessions((prev) => [...prev, session]);
       return session;
     },
@@ -55,7 +48,7 @@ export function useSessionHistory() {
     (userId: string, workoutId: string) => {
       return sessions
         .filter((s) => s.userId === userId && s.workoutId === workoutId && s.completed)
-        .sort((a, b) => b.date.localeCompare(a.date))[0] ?? null;
+        .sort((a, b) => b.date.localeCompare(a.date) || b.startTime.localeCompare(a.startTime))[0] ?? null;
     },
     [sessions]
   );
@@ -64,7 +57,7 @@ export function useSessionHistory() {
     (userId: string, exerciseId: string) => {
       const relevantSessions = sessions
         .filter((s) => s.userId === userId && s.completed)
-        .sort((a, b) => b.date.localeCompare(a.date));
+        .sort((a, b) => b.date.localeCompare(a.date) || b.startTime.localeCompare(a.startTime));
 
       for (const session of relevantSessions) {
         const entry = session.sets.find((e) => e.exerciseId === exerciseId);
@@ -116,7 +109,7 @@ export function useSessionHistory() {
     (userId: string) => {
       return sessions
         .filter((s) => s.userId === userId && s.completed)
-        .sort((a, b) => b.date.localeCompare(a.date));
+        .sort((a, b) => b.date.localeCompare(a.date) || b.startTime.localeCompare(a.startTime));
     },
     [sessions]
   );

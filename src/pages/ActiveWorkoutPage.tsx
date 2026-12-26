@@ -1,19 +1,21 @@
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useCurrentUser } from '../hooks/useCurrentUser';
 import { useWorkouts } from '../hooks/useWorkouts';
 import { useSessionHistory } from '../hooks/useSessionHistory';
 import Celebration from '../components/Celebration';
 import type { SetEntry } from '../types';
+import { formatNumber, parseSets, progressionHint, sessionWorkout } from '../lib/training';
 
 type View = 'picker' | 'logger';
 
 export default function ActiveWorkoutPage() {
-  const { workoutId } = useParams<{ workoutId: string }>();
+  const { workoutId, sessionId: routeSessionId } = useParams<{ workoutId: string; sessionId: string }>();
   const navigate = useNavigate();
   const { currentUser } = useCurrentUser();
   const { workouts, getExercise } = useWorkouts();
   const {
+    getSession,
     startSession,
     updateSessionSets,
     completeSession,
@@ -23,67 +25,43 @@ export default function ActiveWorkoutPage() {
     deleteSession,
   } = useSessionHistory();
 
-  const workout = workouts.find((w) => w.id === workoutId);
-  const sessionRef = useRef<string | null>(null);
-  const [sessionId, setSessionId] = useState<string | null>(null);
+  const session = routeSessionId
+    ? getSession(routeSessionId)
+    : currentUser && workoutId ? getIncompleteSession(currentUser.id, workoutId) : null;
+  const workout = session ? sessionWorkout(session, workouts) : workouts.find((w) => w.id === workoutId);
+  const sessionId = session?.id ?? null;
+  const startedWorkoutRef = useRef('');
   const [view, setView] = useState<View>('picker');
   const [activeExerciseId, setActiveExerciseId] = useState<string | null>(null);
-  const [completedExercises, setCompletedExercises] = useState<Set<string>>(new Set());
   const [showInstructions, setShowInstructions] = useState(false);
   const [showFinishDialog, setShowFinishDialog] = useState(false);
-  const [sessionSets, setSessionSets] = useState<Record<string, SetEntry[]>>({});
   const [showCelebration, setShowCelebration] = useState(false);
-  const startTimeRef = useRef<Date>(new Date());
+  const completedExercises = new Set(session?.sets.filter((entry) => entry.sets.length > 0).map((entry) => entry.exerciseId));
 
   useEffect(() => {
-    if (!workout || !currentUser || sessionRef.current) return;
+    if (routeSessionId || session || !workout || !currentUser) return;
+    const key = `${currentUser.id}:${workout.id}`;
+    if (startedWorkoutRef.current === key) return;
+    startedWorkoutRef.current = key;
+    startSession(currentUser.id, workout.id);
+  }, [routeSessionId, session, workout, currentUser, startSession]);
 
-    const existing = getIncompleteSession(currentUser.id, workout.id);
-    if (existing) {
-      sessionRef.current = existing.id;
-      setSessionId(existing.id);
-      const restoredSets: Record<string, SetEntry[]> = {};
-      const restoredCompleted = new Set<string>();
-      for (const entry of existing.sets) {
-        if (entry.sets.length > 0) {
-          restoredSets[entry.exerciseId] = entry.sets;
-          restoredCompleted.add(entry.exerciseId);
-        }
-      }
-      setSessionSets(restoredSets);
-      setCompletedExercises(restoredCompleted);
-    } else {
-      const session = startSession(currentUser.id, workout.id);
-      sessionRef.current = session.id;
-      setSessionId(session.id);
-      startTimeRef.current = new Date();
-    }
-  }, [workout, currentUser, startSession, getIncompleteSession]);
-
-  const handleSelectExercise = useCallback((exerciseId: string) => {
+  const handleSelectExercise = (exerciseId: string) => {
     setActiveExerciseId(exerciseId);
     setView('logger');
-  }, []);
+  };
 
-  const handleDone = useCallback(
-    (exerciseId: string, sets: SetEntry[]) => {
-      if (!sessionId || !currentUser) return;
+  const handleDone = (exerciseId: string, sets: SetEntry[]) => {
+    if (!sessionId || !currentUser) return;
 
-      // Check for PR
-      const prevBest = getPersonalBest(currentUser.id, exerciseId);
-      const newBest = Math.max(...sets.map((s) => s.weight), 0);
-      if (newBest > prevBest && newBest > 0) {
-        setShowCelebration(true);
-      }
+    const prevBest = getPersonalBest(currentUser.id, exerciseId);
+    const newBest = Math.max(...sets.map((set) => set.weight), 0);
+    if (newBest > prevBest && newBest > 0) setShowCelebration(true);
 
-      updateSessionSets(sessionId, exerciseId, sets);
-      setSessionSets((prev) => ({ ...prev, [exerciseId]: sets }));
-      setCompletedExercises((prev) => new Set([...prev, exerciseId]));
-      setView('picker');
-      setActiveExerciseId(null);
-    },
-    [sessionId, currentUser, getPersonalBest, updateSessionSets]
-  );
+    updateSessionSets(sessionId, exerciseId, sets);
+    setView('picker');
+    setActiveExerciseId(null);
+  };
 
   const handleFinish = () => {
     if (!sessionId) return;
@@ -97,8 +75,12 @@ export default function ActiveWorkoutPage() {
     navigate('/', { replace: true });
   };
 
-  if (!workout || !currentUser) {
+  if (!workout || !currentUser || (session && session.userId !== currentUser.id)) {
     return <div className="page-content"><p>Trénink nenalezen.</p></div>;
+  }
+
+  if (session?.completed) {
+    return <div className="page-content"><p>Tento trénink už je uložený.</p><button className="btn-primary" onClick={() => navigate(`/session/${session.id}`)}>Zobrazit shrnutí</button></div>;
   }
 
   const totalExercises = workout.exercises.length;
@@ -151,13 +133,14 @@ export default function ActiveWorkoutPage() {
       ) : (
         activeExerciseId && (
           <ExerciseLogger
+            key={activeExerciseId}
             exerciseId={activeExerciseId}
             workout={workout}
             getExercise={getExercise}
             getLastExerciseEntry={(id) =>
               currentUser ? getLastExerciseEntry(currentUser.id, id) : null
             }
-            existingSets={sessionSets[activeExerciseId] ?? null}
+            existingSets={session?.sets.find((entry) => entry.exerciseId === activeExerciseId)?.sets ?? null}
             showInstructions={showInstructions}
             onShowInstructions={() => setShowInstructions(true)}
             onHideInstructions={() => setShowInstructions(false)}
@@ -226,7 +209,7 @@ function ExercisePicker({
   onSelect: (id: string) => void;
 }) {
   return (
-    <div className="page-content">
+    <div className="page-content workout-picker">
       <p className="text-muted" style={{ marginBottom: 16, fontSize: 14 }}>
         Vyber cvik, který chceš udělat:
       </p>
@@ -237,7 +220,7 @@ function ExercisePicker({
           const done = completedExercises.has(we.exerciseId);
           const last = getLastExerciseEntry(we.exerciseId);
           const lastInfo = last && last.sets.length > 0
-            ? `${last.sets.length}× ${last.sets[0].weight} kg`
+            ? `${last.sets.length} sérií · ${formatNumber(last.sets[0].weight)} kg`
             : null;
 
           return (
@@ -314,22 +297,25 @@ function ExerciseLogger({
   const lastEntry = getLastExerciseEntry(exerciseId);
 
   const defaultWeight =
-    lastEntry && lastEntry.sets.length > 0 ? String(lastEntry.sets[0].weight) : '';
+    lastEntry && lastEntry.sets.length > 0 ? String(lastEntry.sets[0].weight).replace('.', ',') : '';
 
   const [sets, setSets] = useState<{ reps: string; weight: string }[]>(() => {
     if (existingSets) {
-      return existingSets.map((s) => ({ reps: String(s.reps), weight: String(s.weight) }));
+      return existingSets.map((s) => ({ reps: String(s.reps), weight: String(s.weight).replace('.', ',') }));
     }
     const count = workoutExercise?.targetSets ?? 3;
-    return Array.from({ length: count }, () => ({
+    return Array.from({ length: count }, (_, index) => ({
       reps: '',
-      weight: defaultWeight,
+      weight: lastEntry?.sets[index] ? String(lastEntry.sets[index].weight).replace('.', ',') : defaultWeight,
     }));
   });
+
+  const [error, setError] = useState('');
 
   if (!exercise || !workoutExercise) return null;
 
   const updateSet = (idx: number, field: 'reps' | 'weight', value: string) => {
+    setError('');
     setSets((prev) => prev.map((s, i) => (i === idx ? { ...s, [field]: value } : s)));
   };
 
@@ -338,18 +324,10 @@ function ExerciseLogger({
   };
 
   const handleDone = () => {
-    const parsed: SetEntry[] = sets
-      .filter((s) => s.reps !== '' || s.weight !== '')
-      .map((s) => ({
-        reps: parseInt(s.reps) || 0,
-        weight: parseFloat(s.weight) || 0,
-      }));
-    onDone(exerciseId, parsed);
+    const result = parseSets(sets);
+    if (result.error) { setError(result.error); return; }
+    if (result.sets) onDone(exerciseId, result.sets);
   };
-
-  const lastDisplay = lastEntry && lastEntry.sets.length > 0
-    ? `${lastEntry.sets.length}× ${lastEntry.sets[0].weight} kg (${lastEntry.sets[0].reps} op.)`
-    : null;
 
   return (
     <div className="page-content">
@@ -385,33 +363,32 @@ function ExerciseLogger({
           </div>
           <div style={{ fontSize: 12, color: 'var(--text2)' }}>{workoutExercise.targetReps} op.</div>
         </div>
-        <div className="card" style={{ flex: 1, padding: 12, textAlign: 'center' }}>
-          <div style={{ fontSize: 11, color: 'var(--text3)', marginBottom: 4 }}>Ref. váha</div>
-          <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text)' }}>
-            {workoutExercise.referenceWeight}
-          </div>
-        </div>
-        {lastDisplay && (
-          <div className="card" style={{ flex: 1, padding: 12, textAlign: 'center' }}>
-            <div style={{ fontSize: 11, color: 'var(--text3)', marginBottom: 4 }}>Naposledy</div>
-            <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text)' }}>{lastDisplay}</div>
-          </div>
-        )}
+      </div>
+
+      <div className="card guidance-card" style={{ marginBottom: 20 }}>
+        <h3>Tvůj další krok</h3>
+        <p>{progressionHint(workoutExercise, lastEntry?.sets)}</p>
+        <p className="text-muted">Mezi sériemi si odpočiň přibližně 2–3 minuty, případně déle podle potřeby. Nemusíš každou sérii cvičit do selhání.</p>
+        {lastEntry && <div>
+          <strong>Minule po sériích</strong>
+          <div className="previous-sets">{lastEntry.sets.map((set, index) => <span className="chip" key={index}>{index + 1}. {set.reps}× {formatNumber(set.weight)} kg</span>)}</div>
+        </div>}
       </div>
 
       {/* Sets */}
       <div style={{ marginBottom: 16 }}>
         {/* Header row */}
-        <div style={{ display: 'grid', gridTemplateColumns: '32px 1fr 1fr', gap: 8, marginBottom: 8 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '24px minmax(0, 1fr) minmax(0, 1fr) 40px', gap: 8, marginBottom: 8 }}>
           <div />
           <div style={{ fontSize: 12, color: 'var(--text3)', textAlign: 'center' }}>Opakování</div>
           <div style={{ fontSize: 12, color: 'var(--text3)', textAlign: 'center' }}>Váha (kg)</div>
+          <div />
         </div>
 
         {sets.map((s, i) => (
           <div
             key={i}
-            style={{ display: 'grid', gridTemplateColumns: '32px 1fr 1fr', gap: 8, marginBottom: 8 }}
+            style={{ display: 'grid', gridTemplateColumns: '24px minmax(0, 1fr) minmax(0, 1fr) 40px', gap: 8, marginBottom: 8 }}
           >
             <div
               style={{
@@ -426,7 +403,9 @@ function ExerciseLogger({
               {i + 1}
             </div>
             <input
-              type="number"
+              type="text"
+              className="set-input"
+              aria-label={`Opakování, série ${i + 1}`}
               inputMode="numeric"
               placeholder="–"
               value={s.reps}
@@ -434,13 +413,16 @@ function ExerciseLogger({
               style={{ minHeight: 56 }}
             />
             <input
-              type="number"
+              type="text"
+              className="set-input"
+              aria-label={`Váha, série ${i + 1}`}
               inputMode="decimal"
               placeholder="–"
               value={s.weight}
               onChange={(e) => updateSet(i, 'weight', e.target.value)}
               style={{ minHeight: 56 }}
             />
+            <button className="btn-ghost" aria-label={`Odebrat sérii ${i + 1}`} onClick={() => setSets((previous) => previous.filter((_, index) => index !== i))}>✕</button>
           </div>
         ))}
       </div>
@@ -453,8 +435,10 @@ function ExerciseLogger({
         + Přidat sérii
       </button>
 
+      <p className="text-muted" style={{ fontSize: 13, marginBottom: 12 }}>Váha může být 12,5 i 12.5. Vlastní váha = 0 kg přidané zátěže. Ukládají se jen série s vyplněnými opakováními.</p>
+      {error && <p role="alert" className="form-error">{error}</p>}
       <button className="btn-primary" onClick={handleDone}>
-        Hotovo ✓
+        Uložit cvik ✓
       </button>
 
       {/* Instructions modal */}
@@ -474,7 +458,7 @@ function ExerciseLogger({
               </button>
             </div>
             <p style={{ lineHeight: 1.7, color: 'var(--text2)', fontSize: 15 }}>
-              {exercise.instructions}
+              {exercise.instructions || 'U tohoto vlastního cviku zatím není popis techniky. Zvol pohyb, který znáš, nebo si nech provedení ukázat trenérem.'}
             </p>
           </div>
         </div>

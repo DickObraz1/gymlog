@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useCurrentUser } from '../hooks/useCurrentUser';
 import { useSessionHistory } from '../hooks/useSessionHistory';
 import { useWorkouts } from '../hooks/useWorkouts';
+import { formatNumber, sessionWorkout } from '../lib/training';
 import {
   LineChart,
   Line,
@@ -46,7 +47,7 @@ export default function HistoryPage() {
   }
 
   return (
-    <div className="page-content" style={{ paddingTop: 24 }}>
+    <div className="page-content">
       <h1 style={{ marginBottom: 20 }}>Historie</h1>
 
       {sessions.length === 0 && (
@@ -101,7 +102,7 @@ export default function HistoryPage() {
             {formatDate(date)}
           </p>
           {daySessions.map((session) => {
-            const workout = workouts.find((w) => w.id === session.workoutId);
+            const workout = sessionWorkout(session, workouts);
             const totalVolume = session.sets.reduce(
               (acc, e) => acc + e.sets.reduce((a, s) => a + s.weight * s.reps, 0),
               0
@@ -121,7 +122,7 @@ export default function HistoryPage() {
                   <div>
                     <div style={{ fontWeight: 600 }}>{workout?.name ?? 'Trénink'}</div>
                     <div style={{ fontSize: 13, color: 'var(--text3)', marginTop: 2 }}>
-                      {session.sets.length} cviků · {totalVolume} kg objem
+                      {session.attendanceOnly ? 'Odcvičený den · bez zápisu sérií' : `${session.sets.length} cviků · ${formatNumber(totalVolume)} kg objem`}
                     </div>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -151,7 +152,7 @@ export default function HistoryPage() {
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
                             {entry.sets.map((s, i) => (
                               <span key={i} className="chip">
-                                {i + 1}. {s.reps}× {s.weight} kg
+                                {i + 1}. {s.reps}× {formatNumber(s.weight)} kg
                               </span>
                             ))}
                           </div>

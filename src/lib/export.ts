@@ -1,4 +1,5 @@
 import type { WorkoutSession, Workout, Exercise, User } from '../types';
+import { sessionWorkout } from './training';
 
 const CSV_HEADER = 'date,workout_name,exercise_name,set_number,reps,weight_kg';
 
@@ -23,7 +24,10 @@ export function buildSessionsCsv(
   const sorted = [...sessions].sort((a, b) => a.date.localeCompare(b.date));
 
   for (const session of sorted) {
-    const workoutName = workouts.find((w) => w.id === session.workoutId)?.name ?? session.workoutId;
+    const workoutName = sessionWorkout(session, workouts)?.name ?? session.workoutId;
+    if (session.attendanceOnly) {
+      rows.push([session.date, workoutName, 'Odcvičený den (bez sérií)', '', '', ''].map(escapeCsvField).join(','));
+    }
 
     for (const entry of session.sets) {
       const exerciseName = exercises.find((e) => e.id === entry.exerciseId)?.name ?? entry.exerciseId;
