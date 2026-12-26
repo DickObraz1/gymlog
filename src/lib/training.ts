@@ -1,7 +1,19 @@
 import type { Exercise, SetEntry, Workout, WorkoutExercise, WorkoutSession } from '../types';
 
 export function localDate(date = new Date()): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  return `${String(date.getFullYear()).padStart(4, '0')}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+export function isValidTrainingDate(value: string, today = localDate()): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value < '0001-01-01' || value > today) return false;
+  const parsed = new Date(`${value}T12:00:00`);
+  return Number.isFinite(parsed.getTime()) && localDate(parsed) === value;
+}
+
+export function formatTrainingDate(value: string): string {
+  return new Date(`${value}T12:00:00`).toLocaleDateString('cs-CZ', {
+    day: 'numeric', month: 'long', year: 'numeric',
+  });
 }
 
 export function sessionWorkout(session: WorkoutSession, workouts: Workout[]): Workout | undefined {
@@ -11,14 +23,17 @@ export function sessionWorkout(session: WorkoutSession, workouts: Workout[]): Wo
 export function createSession(
   userId: string,
   workoutId: string,
-  options: { customWorkout?: Workout; attendanceOnly?: boolean } = {},
+  options: { customWorkout?: Workout; attendanceOnly?: boolean; date?: string } = {},
   now = new Date(),
 ): WorkoutSession {
+  const { date = localDate(now), ...details } = options;
+  if (!isValidTrainingDate(date, localDate(now))) throw new Error('Vyber platné datum, nejpozději dnešní.');
   return {
     id: crypto.randomUUID(), userId, workoutId,
-    date: localDate(now), startTime: now.toISOString(), sets: [],
+    date, startTime: now.toISOString(), sets: [],
     completed: options.attendanceOnly === true,
-    ...options,
+    ...details,
+    ...(date < localDate(now) ? { isRetrospective: true } : {}),
   };
 }
 
@@ -79,7 +94,7 @@ export function suggestExercises(exercises: Exercise[], sessions: WorkoutSession
     ['lateral-raise', 'shoulder-press', 'reverse-fly'],
   ];
   const history = sessions.filter((s) => s.userId === userId && s.completed)
-    .sort((a, b) => b.startTime.localeCompare(a.startTime));
+    .sort((a, b) => b.date.localeCompare(a.date) || b.startTime.localeCompare(a.startTime));
   return groups.flatMap((group) => {
     const available = group.filter((id) => exercises.some((exercise) => exercise.id === id));
     const familiar = history.flatMap((session) => session.sets)

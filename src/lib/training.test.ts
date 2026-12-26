@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EXERCISES, WORKOUTS } from '../data/seed';
 import { buildBackupJson, buildSessionsCsv } from './export';
-import { createSession, localDate, parseSets, parseWeight, progressionHint, sessionWorkout, suggestExercises } from './training';
+import { createSession, isValidTrainingDate, localDate, parseSets, parseWeight, progressionHint, sessionWorkout, suggestExercises } from './training';
 import type { WorkoutSession } from '../types';
 
 const oldSession: WorkoutSession = {
@@ -64,6 +64,45 @@ describe('backward-compatible custom sessions', () => {
     expect(session.sets).toEqual([]);
     expect(session.endTime).toBeUndefined();
     expect(buildSessionsCsv([session], [], [])).toContain('Dnes jsem cvičil,Odcvičený den (bez sérií),,,');
+  });
+});
+
+describe('backdated training', () => {
+  const now = new Date(2026, 11, 26, 0, 5);
+  it.each(['2026-12-26', '2026-12-25', '2024-02-29', '2025-12-31'])('accepts a real past or current day: %s', (date) => {
+    expect(isValidTrainingDate(date, localDate(now))).toBe(true);
+  });
+  it.each(['', '2026-12-27', '2026-02-29', '2026-02-30', '2026-13-01', '2026-00-01', '26.12.2026', '0000-01-01'])('rejects invalid or future dates: %s', (date) => {
+    expect(isValidTrainingDate(date, localDate(now))).toBe(false);
+    expect(() => createSession('owner', 'workout-a', { date }, now)).toThrow('Vyber platné datum');
+  });
+  it('records a past attendance day without changing older sessions or pretending it happened today', () => {
+    const before = JSON.stringify(oldSession);
+    const customWorkout = { id: 'check-in', name: 'Posilovna', exercises: [] };
+    const session = createSession('owner', customWorkout.id, { date: '2026-12-24', customWorkout, attendanceOnly: true }, now);
+    expect(session.date).toBe('2026-12-24');
+    expect(session.isRetrospective).toBe(true);
+    expect(session.completed).toBe(true);
+    expect(session.sets).toEqual([]);
+    expect(session.endTime).toBeUndefined();
+    expect(session.startTime).toBe(now.toISOString());
+    expect(buildSessionsCsv([session, oldSession], WORKOUTS, EXERCISES).split('\r\n').map((line) => line.split(',')[0])).toEqual(['date', '2026-12-20', '2026-12-24']);
+    const backup = JSON.parse(buildBackupJson({ users: [], workouts: WORKOUTS, exercises: EXERCISES, sessions: [oldSession, session] }));
+    expect(backup.sessions[1].date).toBe('2026-12-24');
+    expect(JSON.stringify(oldSession)).toBe(before);
+  });
+  it('retains the selected date and retrospective flag when a detailed session is restored', () => {
+    const session = createSession('owner', 'workout-a', { date: '2026-12-23' }, now);
+    expect(session.completed).toBe(false);
+    const restored = JSON.parse(JSON.stringify({ ...session, sets: [{ exerciseId: 'squat', sets: [{ reps: 8, weight: 12.5 }] }] }));
+    expect(restored.date).toBe('2026-12-23');
+    expect(restored.isRetrospective).toBe(true);
+    expect(restored.sets[0].sets[0].weight).toBe(12.5);
+    expect(createSession('owner', 'workout-a', { date: '2026-12-26' }, now).isRetrospective).toBeUndefined();
+  });
+  it('bases suggestions on the exercise date, not the time an old workout was entered', () => {
+    const enteredLater = { ...oldSession, id: 'backdated', date: '2026-12-01', startTime: '2026-12-26T10:00:00.000Z', sets: [{ exerciseId: 'leg-press', sets: [{ reps: 10, weight: 50 }] }] };
+    expect(suggestExercises(EXERCISES, [enteredLater, oldSession], 'owner')[0].exerciseId).toBe('squat');
   });
 });
 

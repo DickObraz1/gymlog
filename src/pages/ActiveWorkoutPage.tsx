@@ -5,7 +5,7 @@ import { useWorkouts } from '../hooks/useWorkouts';
 import { useSessionHistory } from '../hooks/useSessionHistory';
 import Celebration from '../components/Celebration';
 import type { SetEntry } from '../types';
-import { formatNumber, parseSets, progressionHint, sessionWorkout } from '../lib/training';
+import { formatNumber, formatTrainingDate, parseSets, progressionHint, sessionWorkout } from '../lib/training';
 
 type View = 'picker' | 'logger';
 
@@ -56,7 +56,7 @@ export default function ActiveWorkoutPage() {
 
     const prevBest = getPersonalBest(currentUser.id, exerciseId);
     const newBest = Math.max(...sets.map((set) => set.weight), 0);
-    if (newBest > prevBest && newBest > 0) setShowCelebration(true);
+    if (!session?.isRetrospective && newBest > prevBest && newBest > 0) setShowCelebration(true);
 
     updateSessionSets(sessionId, exerciseId, sets);
     setView('picker');
@@ -112,6 +112,7 @@ export default function ActiveWorkoutPage() {
             {doneCount} / {totalExercises}
           </span>
         </div>
+        {session?.isRetrospective && <p className="text-muted" style={{ fontSize: 13, marginBottom: 8 }}>Zpětný zápis · {formatTrainingDate(session.date)}</p>}
         <div className="progress-bar-track">
           <div
             className="progress-bar-fill"
@@ -126,7 +127,7 @@ export default function ActiveWorkoutPage() {
           completedExercises={completedExercises}
           getExercise={getExercise}
           getLastExerciseEntry={(id) =>
-            currentUser ? getLastExerciseEntry(currentUser.id, id) : null
+            currentUser && !session?.isRetrospective ? getLastExerciseEntry(currentUser.id, id) : null
           }
           onSelect={handleSelectExercise}
         />
@@ -136,9 +137,10 @@ export default function ActiveWorkoutPage() {
             key={activeExerciseId}
             exerciseId={activeExerciseId}
             workout={workout}
+            isRetrospective={session?.isRetrospective ?? false}
             getExercise={getExercise}
             getLastExerciseEntry={(id) =>
-              currentUser ? getLastExerciseEntry(currentUser.id, id) : null
+              currentUser && !session?.isRetrospective ? getLastExerciseEntry(currentUser.id, id) : null
             }
             existingSets={session?.sets.find((entry) => entry.exerciseId === activeExerciseId)?.sets ?? null}
             showInstructions={showInstructions}
@@ -157,7 +159,7 @@ export default function ActiveWorkoutPage() {
             style={{ background: doneCount === totalExercises ? 'var(--green)' : 'var(--blue)' }}
             onClick={() => setShowFinishDialog(true)}
           >
-            Ukončit trénink
+            {session?.isRetrospective ? 'Uložit zpětný zápis' : 'Ukončit trénink'}
           </button>
         </div>
       )}
@@ -166,7 +168,7 @@ export default function ActiveWorkoutPage() {
       {showFinishDialog && (
         <div className="modal-overlay center" onClick={() => setShowFinishDialog(false)}>
           <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
-            <h3 style={{ marginBottom: 12 }}>Ukončit trénink?</h3>
+            <h3 style={{ marginBottom: 12 }}>{session?.isRetrospective ? 'Uložit zpětný zápis?' : 'Ukončit trénink?'}</h3>
             <p className="text-muted" style={{ marginBottom: 20, fontSize: 15 }}>
               Dokončeno {doneCount} / {totalExercises} cviků.
             </p>
@@ -274,6 +276,7 @@ function ExercisePicker({
 function ExerciseLogger({
   exerciseId,
   workout,
+  isRetrospective,
   getExercise,
   getLastExerciseEntry,
   existingSets,
@@ -284,6 +287,7 @@ function ExerciseLogger({
 }: {
   exerciseId: string;
   workout: ReturnType<typeof useWorkouts>['workouts'][0];
+  isRetrospective: boolean;
   getExercise: ReturnType<typeof useWorkouts>['getExercise'];
   getLastExerciseEntry: (id: string) => { sets: SetEntry[] } | null;
   existingSets: SetEntry[] | null;
@@ -365,7 +369,7 @@ function ExerciseLogger({
         </div>
       </div>
 
-      <div className="card guidance-card" style={{ marginBottom: 20 }}>
+      {isRetrospective ? <p className="card" style={{ marginBottom: 20 }}>Doplň skutečně odcvičené série. Pokud si váhy nepamatuješ, můžeš místo toho zaznamenat pouze odcvičený den.</p> : <div className="card guidance-card" style={{ marginBottom: 20 }}>
         <h3>Tvůj další krok</h3>
         <p>{progressionHint(workoutExercise, lastEntry?.sets)}</p>
         <p className="text-muted">Mezi sériemi si odpočiň přibližně 2–3 minuty, případně déle podle potřeby. Nemusíš každou sérii cvičit do selhání.</p>
@@ -373,7 +377,7 @@ function ExerciseLogger({
           <strong>Minule po sériích</strong>
           <div className="previous-sets">{lastEntry.sets.map((set, index) => <span className="chip" key={index}>{index + 1}. {set.reps}× {formatNumber(set.weight)} kg</span>)}</div>
         </div>}
-      </div>
+      </div>}
 
       {/* Sets */}
       <div style={{ marginBottom: 16 }}>

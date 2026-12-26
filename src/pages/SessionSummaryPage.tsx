@@ -1,7 +1,7 @@
 import { useParams, useNavigate } from 'react-router-dom';
 import { useSessionHistory } from '../hooks/useSessionHistory';
 import { useWorkouts } from '../hooks/useWorkouts';
-import { formatNumber, sessionWorkout } from '../lib/training';
+import { formatNumber, formatTrainingDate, sessionWorkout } from '../lib/training';
 
 export default function SessionSummaryPage() {
   const { sessionId } = useParams<{ sessionId: string }>();
@@ -23,7 +23,7 @@ export default function SessionSummaryPage() {
     );
   }
 
-  const duration = session.endTime
+  const duration = session.endTime && !session.isRetrospective && !session.attendanceOnly
     ? Math.round(
         (new Date(session.endTime).getTime() - new Date(session.startTime).getTime()) / 60000
       )
@@ -33,19 +33,14 @@ export default function SessionSummaryPage() {
     return acc + entry.sets.reduce((a, s) => a + s.weight * s.reps, 0);
   }, 0);
 
-  const date = new Date(session.date).toLocaleDateString('cs-CZ', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  });
+  const date = formatTrainingDate(session.date);
 
   return (
     <div className="page-content">
       {/* Header */}
       <div style={{ textAlign: 'center', marginBottom: 28 }}>
         <div style={{ fontSize: 48, marginBottom: 12 }}>🎉</div>
-        <h1 style={{ fontSize: 24, marginBottom: 6 }}>{session.attendanceOnly ? 'Dnešní cvičení zapsáno!' : 'Trénink dokončen!'}</h1>
+        <h1 style={{ fontSize: 24, marginBottom: 6 }}>{session.attendanceOnly ? 'Odcvičený den zapsán!' : session.isRetrospective ? 'Trénink zpětně zapsán!' : 'Trénink dokončen!'}</h1>
         <p className="text-muted" style={{ fontSize: 14 }}>{date}</p>
       </div>
 
@@ -72,7 +67,7 @@ export default function SessionSummaryPage() {
       </div>
 
       {/* Exercises */}
-      {session.attendanceOnly ? <p className="card">Dnešní den se počítá do tvé historie a pravidelnosti. Série a váhy jsi nezapisoval.</p> : <h3 style={{ marginBottom: 14, color: 'var(--text2)', fontWeight: 500 }}>Cviky</h3>}
+      {session.attendanceOnly ? <p className="card">Vybraný den se počítá do tvé historie a pravidelnosti. Série a váhy jsi nezapisoval.</p> : <h3 style={{ marginBottom: 14, color: 'var(--text2)', fontWeight: 500 }}>Cviky</h3>}
 
       {session.sets.map((entry) => {
         const ex = getExercise(entry.exerciseId);

@@ -47,4 +47,5 @@ export interface WorkoutSession {
   // Optional fields keep sessions saved by older versions readable.
   customWorkout?: Workout;
   attendanceOnly?: boolean;
+  isRetrospective?: boolean;
 }

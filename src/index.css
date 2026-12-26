@@ -173,6 +173,7 @@ button {
 /* Inputs */
 input[type="text"],
 input[type="number"],
+input[type="date"],
 textarea,
 select {
   background: var(--bg3);
@@ -190,6 +191,7 @@ select {
 
 input[type="text"]:focus,
 input[type="number"]:focus,
+input[type="date"]:focus,
 textarea:focus,
 select:focus {
   border-color: var(--blue);
@@ -389,6 +391,8 @@ h3 { font-size: 17px; font-weight: 600; color: var(--text); }
 .form-stack, .custom-workout-page { display: flex; flex-direction: column; gap: 16px; }
 .custom-workout-page > * { flex-shrink: 0; }
 .field-label { display: flex; flex-direction: column; gap: 7px; color: var(--text2); font-size: 14px; }
+.field-label input[type="date"] { min-height: 48px; min-width: 0; max-width: 100%; }
+.date-shortcuts { display: flex; gap: 10px; }
 .form-error { color: #b91c1c; margin: 8px 0 16px; font-size: 14px; }
 .choice-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: var(--bg3); padding: 5px; border-radius: 12px; }
 .choice-tabs button { padding: 12px 8px; background: transparent; color: var(--text2); font-size: 14px; min-height: 48px; }

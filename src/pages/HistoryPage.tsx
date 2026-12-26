@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useCurrentUser } from '../hooks/useCurrentUser';
 import { useSessionHistory } from '../hooks/useSessionHistory';
 import { useWorkouts } from '../hooks/useWorkouts';
@@ -32,10 +33,11 @@ export default function HistoryPage() {
   }
 
   const formatDate = (dateStr: string) => {
-    return new Date(dateStr).toLocaleDateString('cs-CZ', {
+    return new Date(`${dateStr}T12:00:00`).toLocaleDateString('cs-CZ', {
       weekday: 'short',
       day: 'numeric',
       month: 'short',
+      year: 'numeric',
     });
   };
 
@@ -49,6 +51,7 @@ export default function HistoryPage() {
   return (
     <div className="page-content">
       <h1 style={{ marginBottom: 20 }}>Historie</h1>
+      <Link to="/workout/new" className="btn-secondary" style={{ display: 'block', textAlign: 'center', textDecoration: 'none', marginBottom: 20 }}>+ Doplnit odcvičený den</Link>
 
       {sessions.length === 0 && (
         <div style={{ textAlign: 'center', paddingTop: 60 }}>

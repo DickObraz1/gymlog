@@ -42,8 +42,8 @@ export default function HomePage() {
         <p className="text-muted">Pravidelnost se počítá. Volné dny patří k regeneraci.</p>
       </div>
 
-      <button className="btn-primary" style={{ marginBottom: 10 }} onClick={() => navigate('/workout/new')}>+ Vlastní trénink / dnes jsem cvičil</button>
-      <p className="text-muted" style={{ fontSize: 13, marginBottom: 20 }}>Vyber vlastní cviky, nech si je navrhnout nebo jen zaznamenej dnešní cvičení.</p>
+      <button className="btn-primary" style={{ marginBottom: 10 }} onClick={() => navigate('/workout/new')}>+ Zapsat trénink / odcvičený den</button>
+      <p className="text-muted" style={{ fontSize: 13, marginBottom: 20 }}>Dnes i zpětně. Vyber datum, vlastní cviky nebo jen zaznamenej, že jsi cvičil.</p>
 
       {customDrafts.map((session) => <button key={session.id} className="btn-secondary" style={{ marginBottom: 12, textAlign: 'left' }} onClick={() => navigate(`/workout/custom/${session.id}`)}>Pokračovat: {session.customWorkout?.name}<small style={{ display: 'block', marginTop: 4 }}>{new Date(`${session.date}T12:00:00`).toLocaleDateString('cs-CZ')} · {session.sets.length} uložených cviků</small></button>)}
 
